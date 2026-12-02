@@ -112,9 +112,24 @@ final class RecordViewModel {
             try? repository.save(Note(recording: failed))
             state = .failed("Transcription unavailable: \(reason)")
             statusMessage = "Audio saved without a transcript. To transcribe, \(reason)"
+        } catch NotovaError.transcriptionFailed(let reason) {
+            // An engine was there but failed: unsupported locale, speech assets
+            // not downloaded yet, or a request that died part-way. Only
+            // `transcriptionUnavailable` reached the branch above, so this case
+            // fell through to the generic catch and the recording was thrown
+            // away. Same rule as above — never lose the user's audio.
+            var failed = recording
+            failed.status = .failed
+            try? repository.save(Note(recording: failed))
+            state = .failed("Transcription failed: \(reason)")
+            statusMessage = "Audio saved without a transcript. Transcription failed: \(reason)"
         } catch {
+            // Whatever else went wrong, the audio is still worth keeping.
+            var failed = recording
+            failed.status = .failed
+            try? repository.save(Note(recording: failed))
             state = .failed(error.localizedDescription)
-            statusMessage = "Processing failed."
+            statusMessage = "Audio saved without a transcript. Processing failed."
         }
     }
 }

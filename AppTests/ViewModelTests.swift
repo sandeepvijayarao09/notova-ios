@@ -42,6 +42,16 @@ private struct UnavailableTranscriber: Transcriber {
     }
 }
 
+/// An engine that exists but fails mid-flight — an unsupported locale, speech
+/// assets still downloading, or a recognizer that would not start. Distinct
+/// from `UnavailableTranscriber`: this throws `.transcriptionFailed`, the case
+/// that used to fall through to the generic catch and discard the recording.
+private struct FailingTranscriber: Transcriber {
+    func transcribe(audioURL: URL, recordingId: UUID) async throws -> Transcript {
+        throw NotovaError.transcriptionFailed("Failed to initialize recognizer")
+    }
+}
+
 @MainActor
 final class RecordViewModelTests: XCTestCase {
 
@@ -132,6 +142,30 @@ final class RecordViewModelTests: XCTestCase {
         XCTAssertTrue(message.hasPrefix("Transcription unavailable"))
         let notes = try repo.allNotes()
         XCTAssertEqual(notes.count, 1, "the audio is kept")
+        XCTAssertEqual(notes.first?.recording.status, .failed)
+        XCTAssertNil(notes.first?.transcript, "no transcript may be invented")
+        XCTAssertNil(notes.first?.summary, "no summary may be invented")
+    }
+
+    /// Regression: a transcriber that *fails* (rather than reporting itself
+    /// unavailable) used to leave the user with nothing — the error reached the
+    /// generic catch, which set "Processing failed." and saved no note, so the
+    /// imported audio was gone. The audio must survive either way.
+    func testFailedTranscriptionStillKeepsTheAudio() async throws {
+        let repo = try NoteRepository(inMemory: true)
+        let vm = RecordViewModel(
+            audioSource: FakeAudioSource(),
+            pipeline: PipelineService(transcriber: FailingTranscriber()),
+            repository: repo,
+            requestPermission: { true }
+        )
+        await vm.importFile(at: URL(fileURLWithPath: "/tmp/standup.m4a"))
+        guard case let .failed(message) = vm.state else {
+            return XCTFail("expected .failed, got \(vm.state)")
+        }
+        XCTAssertTrue(message.hasPrefix("Transcription failed"), message)
+        let notes = try repo.allNotes()
+        XCTAssertEqual(notes.count, 1, "the audio is kept even when an engine fails")
         XCTAssertEqual(notes.first?.recording.status, .failed)
         XCTAssertNil(notes.first?.transcript, "no transcript may be invented")
         XCTAssertNil(notes.first?.summary, "no summary may be invented")

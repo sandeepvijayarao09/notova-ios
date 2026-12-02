@@ -10,7 +10,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: "Y7PSRF6XD2"
     CODE_SIGNING_ALLOWED: NO
     CODE_SIGN_IDENTITY: ""
     MARKETING_VERSION: "1.0"
@@ -71,6 +71,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.notova.app
         PRODUCT_NAME: Notova
+        # iPhone only. XcodeGen otherwise emits "1,2", which turns on iPad:
+        # App Review would judge this portrait-only layout on an iPad, and
+        # App Store Connect would demand a 13" iPad screenshot set too.
+        TARGETED_DEVICE_FAMILY: "1"
         NOTOVA_BACKEND_URL: http://localhost:8787
         INFOPLIST_KEY_CFBundleDisplayName: Notova
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
